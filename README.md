@@ -22,13 +22,15 @@ It ships three things:
 - The official agy CLI, installed (https://antigravity.google/docs/cli) and signed in once interactively (`agy` or `agy login`). Check with `agy login --status`.
 - A Capy thread whose workspace is on that same machine, i.e. a paired device in the Capy desktop app or `capy dock`.
 
+> **Device threads and the plugin (tested December 2026, Capy desktop 0.13.1).** After the plugin is added, Settings shows the `agy` server as connected, but device threads expose none of its tools and do not load the plugin skill. The desktop app never spawned the server, which matches the Capy docs: plugin STDIO servers and skills run on cloud machines. On a device, use the **CLI**, and install the skill as a Drive or repo skill: copy `skills/agy-subagent/` into a Capy Drive `skills/` folder or into the repo's `.agents/skills/`. The MCP server stays useful for hosts that do spawn STDIO servers. Its launcher wraps `npx` in `/bin/sh` and adds Homebrew/nvm/Volta paths, because GUI apps on macOS start with a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) in which plain `npx` fails.
+
 ## Install
 
 ### Capy plugin
 
 Open `https://capy.ai/settings/mcp?github=https://github.com/alertemikope/capy-agy-subagent`, or go to **Settings → MCP & plugins → From GitHub repository** and paste the repository URL. Review it, then **Add plugin**.
 
-The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.1.2`, and it adds the `agy-subagent` skill.
+The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.1.3` through a `/bin/sh` launcher that fixes `PATH`, and it adds the `agy-subagent` skill. On device threads, see the note under Requirements.
 
 ### CLI (works from any thread's bash on the machine where agy is signed in)
 

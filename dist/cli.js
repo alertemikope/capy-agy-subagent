@@ -10263,7 +10263,7 @@ async function changes(cwd, before) {
 }
 
 // src/core.ts
-var VERSION = "0.1.2";
+var VERSION = "0.1.3";
 var MAX_EVENTS = 300;
 var MAX_TEXT = 6e4;
 var ASK_TIMEOUT_MS = 12e4;

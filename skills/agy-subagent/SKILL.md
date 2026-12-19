@@ -19,9 +19,11 @@ agy is installed and signed in only on the person's own computer. Use this from 
 
 ## Two ways to call it
 
-**A. MCP tools** (when tools named like `agy__agy_run` are available): `agy_run` starts a run and returns within about 50 s. While `status` is `running`, call `agy_wait` with the `run_id`. When the result lists `pending_requests`, answer each one with `agy_decide`. Use `agy_follow_up` for another turn in the same session, `agy_cancel` to stop, `agy_models` for model ids, and `agy_doctor` to diagnose.
+On a paired device, which is the normal case because agy lives there, use **B. CLI**. As of Capy desktop 0.13 (December 2026), device threads do not load plugin STDIO servers or plugin skills, so the MCP tools are absent there. Check with `search({ query: "agy", namespace: "agy" })`. If it returns nothing, go straight to the CLI.
 
-**B. CLI through bash** (always available on the device):
+**A. MCP tools** (only when tools such as `agy__agy_run` / `tools.agy.agy_run` are actually listed): `agy_run` starts a run and returns within about 50 s. While `status` is `running`, call `agy_wait` with the `run_id`. When the result lists `pending_requests`, answer each one with `agy_decide`. Use `agy_follow_up` for another turn in the same session, `agy_cancel` to stop, `agy_models` for model ids, and `agy_doctor` to diagnose.
+
+**B. CLI through bash** (the device route; always works where agy is signed in):
 
 ```bash
 AGY="npx -y -p github:alertemikope/capy-agy-subagent capy-agy"   # no install needed

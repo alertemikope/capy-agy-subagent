@@ -65,7 +65,7 @@ if [ -n "$ADMIN" ] && id "$ADMIN" >/dev/null 2>&1; then chown -R "$ADMIN": "$SRC
 chmod -R go-w "$SRC"
 
 say "Config in $ETC"
-install -d -m 750 -o root -g "$SVC_USER" "$ETC" "$ETC/keys"
+install -d -m 755 -o root -g "$SVC_USER" "$ETC" "$ETC/keys"
 if [ ! -s "$ETC/bearer-token" ]; then
   umask 077
   head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$ETC/bearer-token"

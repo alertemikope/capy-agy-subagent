@@ -1,16 +1,18 @@
 ---
 name: agy-subagent
-description: Use when the person asks to use agy, Antigravity or Gemini as a coding subagent, or wants a second coding agent on a self-contained change in a repo. Delegates the task to their official, signed-in Antigravity CLI (agy), preferably through the remote agy MCP tools (any thread, returns a diff to apply), else through the CLI on their own machine, then you verify agy's diff.
+description: Use when the person asks to use agy, Antigravity or Gemini as a coding subagent, or wants a second coding agent on a self-contained change in a repo. Delegates the task to their official, signed-in Antigravity CLI (agy), through the local CLI in your own folder when agy is signed in on this machine, otherwise through the remote agy MCP tools (returns a diff to apply), then you verify agy's diff.
 ---
 
 # Delegate coding work to Antigravity (agy)
 
 agy is Google's official Antigravity CLI. The bridge from alertemikope/capy-agy-subagent drives the person's own signed-in `agy` over the Agent Client Protocol (`agy acp --sandbox`), inside one workspace, and returns agy's summary and its changes. agy never commits; you review and commit.
 
-There are two routes. Pick the first one that is available:
+There are two routes. Choose like this:
 
-1. **Remote MCP tools (preferred, any thread: device or cloud).** The person hosts the agy server on their own Linux box; agy works there in a throwaway git worktree of an allowlisted repository and you get a unified diff back. Available when `search({ query: "agy_repos", namespace: "agy" })` lists `tools.agy.agy_repos` (and `agy_run` takes `repo`).
-2. **CLI on the device (fallback).** Only on a thread whose workspace is on the person's own computer where agy is signed in. See "CLI route".
+1. **Local CLI (default).** If agy is installed and signed in on the machine your workspace is on, use the CLI and let agy work directly in your folder. Check once per thread with `npx -y -p github:alertemikope/capy-agy-subagent#v0.2.0 capy-agy doctor`: `signed_in: true` and `acp: "ok"` mean use this route. See "CLI route".
+2. **Remote MCP tools (fallback, or when the person asks for them).** Use them when the local doctor reports agy missing or not signed in, or when the person explicitly asks for the remote/pi-linux agy. The person hosts the agy server on their own Linux box; agy works there in a throwaway git worktree of an allowlisted repository and you get a unified diff back to apply. They are available when `search({ query: "agy_repos" })` lists an `agy_repos` tool (its `agy_run` takes `repo`, not `cwd`). The namespace is the name the person gave the server (`agy` or `agy-remote`).
+
+Never install or sign in agy on a Capy cloud machine, and do not start cloud threads or subagents just to reach agy.
 
 ## When to delegate
 
@@ -21,7 +23,7 @@ There are two routes. Pick the first one that is available:
 - **Do it yourself instead** when the task needs Capy tools (PRs, issues, Slack, Drive), credentials, network access, git operations, or several repositories, or when explaining it would take longer than doing it.
 - **Quota:** agy runs on the person's personal quota. Keep at most two runs at once, and do not batch many runs.
 
-## Remote route (MCP tools)
+## Remote route (MCP tools, fallback)
 
 1. `tools.agy.agy_repos({})` lists the allowlist (`owner/name`, `default_base`, `push`). If your repo is not on it, use the CLI route or ask the person to add it on the server (`sudo bash /opt/capy-agy-subagent/deploy/install.sh --repo owner/name`, then a deploy key). Do not try to work around the allowlist.
 2. Find what the server can fetch: `base` must be a **pushed** branch or full commit sha (`git rev-parse HEAD` if it is pushed, else `git merge-base HEAD origin/main`). Send local work that is not on the remote as `patch`: `git diff --binary <base>` (includes uncommitted changes to tracked files; `git add -N` new files first so they are included). Max 5 MB.
@@ -44,7 +46,7 @@ agy is installed and signed in only on the person's own computer, so use this fr
 
 ## CLI route: how to call it
 
-Use this when the remote tools are not listed. As of Capy desktop 0.13 (December 2026), device threads do not load plugin STDIO servers, so the CLI through bash is the local route. If `tools.agy.agy_run` is listed but takes `cwd` instead of `repo`, it is the local stdio server: see "Local MCP tools" below.
+This is the default route whenever the local doctor is healthy. As of Capy desktop 0.13 (December 2026), device threads do not load plugin STDIO servers, so the CLI through bash is the local route. If `tools.agy.agy_run` is listed but takes `cwd` instead of `repo`, it is the local stdio server: see "Local MCP tools" below.
 
 ```bash
 AGY="npx -y -p github:alertemikope/capy-agy-subagent#v0.2.0 capy-agy"   # pinned; about 6 s cold start, cached afterwards

@@ -12,7 +12,7 @@ The Capy agent then reviews the diff, runs the tests and commits. agy never comm
 
 It ships four things:
 
-- **Remote MCP server** (`capy-agy-remote`, new in v0.2). A Streamable HTTP MCP server with bearer-token auth that you host on one always-on Linux box (behind Caddy on your domain). agy runs **there**: each task gets a fresh git worktree of an allowlisted repository, and the tools return agy's summary plus a unified diff that the caller applies with `git apply`. This is the route that gives **every** Capy thread (paired devices and cloud) native agy tools, because Capy device threads only use remote MCP servers. See [Remote mode](#remote-mode-v02).
+- **Remote MCP server** (`capy-agy-remote`, new in v0.2). A Streamable HTTP MCP server with bearer-token auth that you host on one always-on Linux box (behind Caddy on your domain). agy runs **there**: each task gets a fresh git worktree of an allowlisted repository, and the tools return agy's summary plus a unified diff that the caller applies with `git apply`. It gives native agy tools to Capy threads that have no signed-in agy of their own (Capy device threads only load remote MCP servers). See [Remote mode](#remote-mode-v02).
 - **MCP stdio server** (`agy`). Tools: `agy_run`, `agy_wait`, `agy_decide`, `agy_follow_up`, `agy_cancel`, `agy_list`, `agy_models`, `agy_doctor`. Every call returns within about 55 s, so a long agy turn never blocks a single tool call.
 - **CLI** (`capy-agy`). It prints a JSON result for bash use, which suits background operations on long turns and machines where plugin MCP servers do not run.
 - **Skill** (`skills/agy-subagent/SKILL.md`). It teaches Capy agents when to delegate, how to write the prompt, and how to verify agy's diff before trusting it.
@@ -24,6 +24,13 @@ It ships four things:
 - For the CLI and stdio server: a Capy thread whose workspace is on that same machine, i.e. a paired device in the Capy desktop app or `capy dock`. For remote mode: any Capy thread, plus one always-on Linux box you control.
 
 > **Device threads and the plugin (tested December 2026, Capy desktop 0.13.1).** After the plugin is added, Settings shows the `agy` server as connected, but device threads expose none of its tools and do not load the plugin skill. The desktop app never spawned the server, which matches the Capy docs: plugin STDIO servers and skills run on cloud machines. On a device, use the **CLI**, and install the skill as a Drive or repo skill: copy `skills/agy-subagent/` into a Capy Drive `skills/` folder or into the repo's `.agents/skills/`. The MCP server stays useful for hosts that do spawn STDIO servers. Its launcher wraps `npx` in `/bin/sh` and adds Homebrew/nvm/Volta paths, because GUI apps on macOS start with a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) in which plain `npx` fails.
+
+## Which route to use
+
+- **agy is installed and signed in on the thread's own machine** (e.g. a paired Mac): use the **CLI** there. agy edits your folder directly, with no diff round trip. This is the default in the skill.
+- **agy is not available locally**, or you explicitly want the remote box: use the **remote MCP tools**. agy works on the server in a worktree and returns a diff.
+
+The skill checks `capy-agy doctor` first and only falls back to the remote tools when it reports agy missing or not signed in.
 
 ## Remote mode (v0.2)
 
@@ -171,40 +178,3 @@ agy asks before risky actions (`session/request_permission`). The bridge answers
 - **Escalations.** Over MCP they appear as `pending_requests`, answered with `agy_decide`; one left unanswered is denied after 120 s. The CLI fails closed, denying escalations unless you pass `--approve-asks`.
 - **Sandbox.** `agy acp` runs with `--sandbox` by default, which keeps agy's terminal to the workspace and tmp with no network. Opt out per run with `sandbox: false` / `--no-sandbox`.
 - **The policy is a guardrail, not an OS sandbox.** agy only asks about actions its own permission settings (`~/.gemini/antigravity-cli/settings.json`, Request Review preset) do not already allow. In practice that means edits and unusual commands. Reads and most sandboxed terminal commands run under agy's own rules without reaching the bridge, and the result's `actions` list marks them with "no permission request". The sandbox and the mandatory diff review cover the rest.
-- **Concurrency.** At most 2 concurrent runs per server, set by `CAPY_AGY_MAX_CONCURRENT`, because heavy batching can hit personal quota rate limits. Each turn times out after 30 minutes by default.
-- **Binary check.** On macOS the bridge refuses to run an `agy` binary that is not code-signed by Google (Apple Team ID `EQHXZ8M8AV`). `AGY_BIN` points it at a specific install, and `AGY_SKIP_SIGNATURE_CHECK=1` overrides the check at your own risk. `AGY_CLI_DISABLE_AUTO_UPDATE=true` is set for spawned processes.
-
-## Terms of service and credentials
-
-This project only **spawns your own, official `agy` binary** as a local subprocess, the way an editor's ACP integration does:
-
-- It never reads, copies, logs, stores or proxies agy's OAuth tokens or other credentials: no access to `~/.gemini`, the Keychain, or agy's network traffic.
-- It never calls ACP `authenticate`. Signing in is something you do yourself in a terminal.
-- It exposes no model API or proxy endpoint. Every request is an agy session on your account and counts against your plan's quota.
-- Error messages from agy are redacted for token-like strings before they are shown.
-
-Google's forum guidance is that driving the signed-in official CLI headlessly is allowed as long as tools don't extract or intercept credentials. Heavy automated batching may still hit personal quota limits. You remain responsible for complying with the Antigravity / Google terms that apply to your account. Do not install and sign in agy on shared or cloud machines.
-
-## Development
-
-```bash
-npm install
-npm run typecheck && npm test   # policy + remote workspace unit tests
-npm run build                   # bundles src/ into dist/ (committed, so GitHub installs need no build step)
-CAPY_AGY_DEBUG=1 node bin/capy-agy.mjs run --cwd /tmp/scratch-repo "..."
-```
-
-## Credits
-
-The design ideas come from these MIT-licensed projects; no code was copied:
-
-- [Cynnamoroll/factory-external-acp](https://github.com/Cynnamoroll/factory-external-acp): delegating from one agent host to official CLIs over ACP, with run/wait/cancel, model checks, a permission filter and a git guard.
-- [davdittrich/agy-subagent](https://github.com/davdittrich/agy-subagent): an MCP stdio server over one `agy acp --sandbox` with follow-ups and replay-free resume.
-
-Built on the official [Agent Client Protocol TypeScript SDK](https://github.com/agentclientprotocol/typescript-sdk) (Apache-2.0) and the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) (MIT), both bundled into `dist/`.
-
-Not affiliated with Google or Capy. "Antigravity" is a trademark of Google LLC.
-
-## License
-
-MIT

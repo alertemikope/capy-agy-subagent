@@ -5,7 +5,7 @@ description: Delegate a well-scoped coding task to the person's official Antigra
 
 # Delegate coding work to Antigravity (agy)
 
-agy is Google's official Antigravity CLI. This plugin drives the person's own signed-in `agy` over the Agent Client Protocol (`agy acp --sandbox`), scoped to one workspace directory, and returns agy's summary, the files it changed and a git diff stat. agy never commits: you review and commit.
+agy is Google's official Antigravity CLI. This plugin drives the person's own signed-in `agy` over the Agent Client Protocol (`agy acp --sandbox`), scoped to one workspace directory, and returns agy's summary, the files it changed this turn (`files_changed`) and a cumulative `git diff --stat` against HEAD (`diff_stat_vs_head`). agy never commits: you review and commit.
 
 ## When to delegate
 
@@ -24,13 +24,14 @@ agy is installed and signed in only on the person's own computer. Use this from 
 **B. CLI through bash** (always available on the device):
 
 ```bash
-command -v capy-agy || npm install -g github:alertemikope/capy-agy-subagent   # one-time; or prefix commands with: npx -y -p github:alertemikope/capy-agy-subagent capy-agy
-capy-agy doctor                                          # binary signed by Google, signed in, ACP ok
-capy-agy run --cwd /abs/path/to/repo --prompt-file /tmp/agy-task.md > /tmp/agy-result.json
-capy-agy run --cwd /abs/path/to/repo --session <session_id> "Follow-up instructions"
+AGY="npx -y -p github:alertemikope/capy-agy-subagent capy-agy"   # no install needed
+# or once: npm install -g github:alertemikope/capy-agy-subagent && AGY=capy-agy
+$AGY doctor                     # binary signed by Google, signed in, ACP ok
+$AGY run --cwd /abs/path/to/repo --prompt-file /tmp/agy-task.md > /tmp/agy-result.json 2> /tmp/agy-progress.log
+$AGY run --cwd /abs/path/to/repo --session <session_id> "Follow-up instructions" > /tmp/agy-result-2.json
 ```
 
-Runs take minutes, so start `capy-agy run` as a background bash operation and wait on it instead of blocking. It streams progress to stderr and prints a JSON result to stdout. Exit codes: 0 completed, 1 failed, 130 cancelled. Useful flags: `--model <id>` (see `capy-agy models`, e.g. `gemini-4-neon-high`, `claude-sonnet-5-5-medium`), `--effort`, `--plan`, `--policy read-only` for analysis or review tasks, `--timeout <minutes>`, and `--approve-asks`. The CLI has no caller to ask, so it denies anything the policy would escalate unless you pass `--approve-asks`; pass it only when the task really needs unlisted commands.
+Runs take minutes, so start `capy-agy run` as a background bash operation and wait on it instead of blocking. It streams progress to stderr and prints a JSON result to stdout. Exit codes: 0 completed, 1 failed, 130 cancelled. A `--session` follow-up keeps the session's model, context and `run_id`, and continues the `turn` count. Useful flags: `--model <id>` (see `$AGY models`, e.g. `gemini-4-neon-high`, `claude-sonnet-5-5-medium`), `--effort`, `--plan`, `--policy read-only` for analysis or review tasks, `--timeout <minutes>`, and `--approve-asks`. The CLI has no caller to ask, so it denies anything the policy would escalate unless you pass `--approve-asks`; pass it only when the task really needs unlisted commands.
 
 ## Write the prompt
 
@@ -45,13 +46,13 @@ agy does not see your conversation. Give it the goal, the exact files or area, t
 - `read-only`: reads only.
 - `trusted`: also approves other workspace commands. Paths and the deny list still apply.
 - `agy acp --sandbox` (default) limits agy's terminal to the workspace and tmp, with no network. Pass `sandbox: false` / `--no-sandbox` only when the task needs network.
-- agy's own permission settings may run some actions without asking, so the policy is a guardrail, not a guarantee.
+- **What the policy actually sees.** agy only asks the bridge about actions its own settings do not already allow. In practice that means edits and unusual commands. Reads and most sandboxed commands (tests, `python3 -c`, `git status`) run under agy's own rules without a request, and the result's `actions` list marks those calls with "no permission request". The policy is a guardrail plus the sandbox, not a guarantee. That is why the diff review below is mandatory.
 - Answer pending requests by what the task needs. Deny anything outside scope. An unanswered request is denied after 120 s.
 - agy usually ends its turn after a denial. Send a follow-up if it should continue another way.
 
 ## Verify before you trust it (always)
 
-1. Read the `summary`, `files_changed`, `diff_stat` and `permissions` in the result. Check for a `warning` field: `HEAD moved` means agy touched git, so inspect `git log`.
+1. Read the `summary`, `files_changed`, `diff_stat_vs_head`, `actions` and `permissions` in the result. The summary may come back in the language of the person's agy settings. Check for a `warning` field: `HEAD moved` means agy touched git, so inspect `git log`.
 2. Run `git status` and `git diff` yourself and review every hunk the way you would review a colleague's diff. agy's summary is a claim, not proof.
 3. Run the relevant tests, typecheck or lint yourself.
 4. Fix small issues directly, or send a precise `agy_follow_up` / `--session` follow-up. Then commit with your normal workflow.

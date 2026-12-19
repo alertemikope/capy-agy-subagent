@@ -6,7 +6,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "github:alertemikope/capy-agy-subagent#v0.1.0"
+        "github:alertemikope/capy-agy-subagent#v0.1.2"
       ]
     }
   }

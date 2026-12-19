@@ -40689,7 +40689,7 @@ async function changes(cwd, before) {
 }
 
 // src/core.ts
-var VERSION = "0.1.0";
+var VERSION = "0.1.2";
 var MAX_EVENTS = 300;
 var MAX_TEXT = 6e4;
 var ASK_TIMEOUT_MS = 12e4;
@@ -41318,7 +41318,7 @@ server.registerTool(
   "agy_run",
   {
     title: "Delegate a coding task to Antigravity (agy)",
-    description: "Start a coding run with the person's official, signed-in Antigravity CLI (agy) over ACP, scoped to one workspace directory. Returns within wait_seconds: the final result (agy summary, files_changed, diff_stat) if the turn ended, otherwise run_id + progress; then call agy_wait until status is not running. If pending_requests appear, answer them with agy_decide. Always review the diff yourself afterwards.",
+    description: "Start a coding run with the person's official, signed-in Antigravity CLI (agy) over ACP, scoped to one workspace directory. Returns within wait_seconds: the final result (agy summary, files_changed this turn, diff_stat_vs_head, actions) if the turn ended, otherwise run_id + progress; then call agy_wait until status is not running. If pending_requests appear, answer them with agy_decide. Always review the diff yourself afterwards.",
     inputSchema: {
       prompt: external_exports.string().min(1).describe("Self-contained task for agy: goal, files, constraints, how to verify. agy does not see your conversation."),
       cwd: external_exports.string().min(1).describe("Absolute path of the workspace (repository root). agy may only touch paths inside it."),

@@ -5,7 +5,7 @@ Use Google's official **Antigravity CLI (`agy`)** as a coding subagent from [Cap
 A Capy agent hands a self-contained coding task to the `agy` that is installed and signed in on your own machine. The plugin talks to agy over the [Agent Client Protocol](https://agentclientprotocol.com) (`agy acp --sandbox`), keeps agy inside one workspace directory, and returns:
 
 - agy's summary,
-- the files it changed and a `git diff --stat`,
+- the files it changed in this turn and a cumulative `git diff --stat` against HEAD,
 - every permission decision it made.
 
 The Capy agent then reviews the diff, runs the tests and commits. agy never commits.
@@ -28,7 +28,7 @@ It ships three things:
 
 Open `https://capy.ai/settings/mcp?github=https://github.com/alertemikope/capy-agy-subagent`, or go to **Settings → MCP & plugins → From GitHub repository** and paste the repository URL. Review it, then **Add plugin**.
 
-The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.1.0`, and it adds the `agy-subagent` skill.
+The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.1.2`, and it adds the `agy-subagent` skill.
 
 ### CLI (works from any thread's bash on the machine where agy is signed in)
 
@@ -40,7 +40,7 @@ capy-agy run --cwd /path/to/repo --session <session_id from the previous result>
 capy-agy models
 ```
 
-`capy-agy run` streams progress to stderr and prints JSON to stdout: `status`, `summary`, `files_changed`, `diff_stat`, `session_id`, `permissions`, `model.confirmed` and `usage`. Exit codes are 0 for completed, 1 for failed and 130 for cancelled; Ctrl-C sends ACP `session/cancel`. Run `capy-agy --help` for every flag.
+`capy-agy run` streams progress to stderr and prints JSON to stdout: `status`, `summary`, `files_changed` (this turn), `diff_stat_vs_head` (cumulative), `actions`, `session_id`, `turn`, `permissions`, `model.confirmed` and `usage`. Exit codes are 0 for completed, 1 for failed and 130 for cancelled; Ctrl-C sends ACP `session/cancel`. Run `capy-agy --help` for every flag.
 
 ### MCP server outside the plugin
 
@@ -62,7 +62,7 @@ sequenceDiagram
   Bridge-->>Agy: allow_once / reject_once (policy) or escalate to the caller
   Bridge-->>Capy: run_id + progress (<= 55 s), then agy_wait ...
   Agy-->>Bridge: prompt result (end_turn)
-  Bridge-->>Capy: summary, files_changed, diff_stat, permissions
+  Bridge-->>Capy: summary, files_changed, diff_stat_vs_head, actions, permissions
 ```
 
 - One `agy acp` process per server, reused across runs. Sessions are agy conversations, so a follow-up keeps agy's context. Follow-ups survive a server restart through ACP `session/resume`, falling back to `session/load`. Run metadata (never prompts or credentials) is kept in `~/.local/state/capy-agy-subagent/runs.json`.
@@ -82,7 +82,7 @@ agy asks before risky actions (`session/request_permission`). The bridge answers
 
 - **Escalations.** Over MCP they appear as `pending_requests`, answered with `agy_decide`; one left unanswered is denied after 120 s. The CLI fails closed, denying escalations unless you pass `--approve-asks`.
 - **Sandbox.** `agy acp` runs with `--sandbox` by default, which keeps agy's terminal to the workspace and tmp with no network. Opt out per run with `sandbox: false` / `--no-sandbox`.
-- **The policy is a guardrail, not an OS sandbox.** agy also applies its own permission settings (`~/.gemini/antigravity-cli/settings.json`, `--sandbox`), and actions those settings already allow run without asking the bridge. Review the diff, which the skill requires.
+- **The policy is a guardrail, not an OS sandbox.** agy only asks about actions its own permission settings (`~/.gemini/antigravity-cli/settings.json`, Request Review preset) do not already allow. In practice that means edits and unusual commands. Reads and most sandboxed terminal commands run under agy's own rules without reaching the bridge, and the result's `actions` list marks them with "no permission request". The sandbox and the mandatory diff review cover the rest.
 - **Concurrency.** At most 2 concurrent runs per server, set by `CAPY_AGY_MAX_CONCURRENT`, because heavy batching can hit personal quota rate limits. Each turn times out after 30 minutes by default.
 - **Binary check.** On macOS the bridge refuses to run an `agy` binary that is not code-signed by Google (Apple Team ID `EQHXZ8M8AV`). `AGY_BIN` points it at a specific install, and `AGY_SKIP_SIGNATURE_CHECK=1` overrides the check at your own risk. `AGY_CLI_DISABLE_AUTO_UPDATE=true` is set for spawned processes.
 

@@ -33,7 +33,7 @@ server.registerTool(
   {
     title: "Delegate a coding task to Antigravity (agy)",
     description:
-      "Start a coding run with the person's official, signed-in Antigravity CLI (agy) over ACP, scoped to one workspace directory. Returns within wait_seconds: the final result (agy summary, files_changed, diff_stat) if the turn ended, otherwise run_id + progress; then call agy_wait until status is not running. If pending_requests appear, answer them with agy_decide. Always review the diff yourself afterwards.",
+      "Start a coding run with the person's official, signed-in Antigravity CLI (agy) over ACP, scoped to one workspace directory. Returns within wait_seconds: the final result (agy summary, files_changed this turn, diff_stat_vs_head, actions) if the turn ended, otherwise run_id + progress; then call agy_wait until status is not running. If pending_requests appear, answer them with agy_decide. Always review the diff yourself afterwards.",
     inputSchema: {
       prompt: z.string().min(1).describe("Self-contained task for agy: goal, files, constraints, how to verify. agy does not see your conversation."),
       cwd: z.string().min(1).describe("Absolute path of the workspace (repository root). agy may only touch paths inside it."),

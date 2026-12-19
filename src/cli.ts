@@ -26,7 +26,8 @@ Run options:
   --backend <b>          auto (default) | acp | headless
   --quiet                Do not stream progress to stderr
 
-Prints progress to stderr and a JSON result (summary, files_changed, diff_stat, session_id) to stdout.
+Prints progress to stderr and a JSON result to stdout: summary, files_changed (this turn),
+diff_stat_vs_head (cumulative), session_id, permissions, actions.
 For long tasks run it in the background and wait for it; follow up with --session <session_id>.
 Exit code: 0 completed, 1 failed, 2 usage error, 130 cancelled.`;
 
@@ -53,7 +54,7 @@ async function main() {
   const [cmd, ...rest] = positionals;
   if (values.help || !cmd) {
     console.log(USAGE);
-    process.exit(cmd ? 0 : 2);
+    process.exit(values.help ? 0 : 2);
   }
   if (cmd === "models" || cmd === "doctor") {
     console.log(JSON.stringify(cmd === "models" ? await listModels() : await doctor(), null, 2));

@@ -54,6 +54,7 @@ interface Turn {
   stopReason?: string;
   text: string;
   toolCalls: Map<string, ToolCallState>;
+  gated: Set<string>;
   permissions: Array<{ title: string; kind: string; outcome: string; reason: string }>;
   gitBefore: GitSnapshot;
   git?: GitChanges;
@@ -82,6 +83,8 @@ export interface Run {
   replaying: boolean;
   timeoutMinutes: number;
   timer?: NodeJS.Timeout;
+  turnOffset: number;
+  resumed: boolean;
 }
 
 const MAX_EVENTS = 300;
@@ -94,6 +97,7 @@ const BOUNDARY = [
   "Work only inside the workspace directory. Edit files and run local build/test commands as needed.",
   "Do not commit, push, create branches, change git history or config, publish packages, or touch credentials; the calling agent reviews and commits your changes.",
   "End with a short summary: what you changed (files), how you verified it, and anything left undone.",
+  "Write the summary in the same language as the task below, and name files with plain repository-relative paths (no file:// links).",
   "",
   "Task:",
 ].join("\n");
@@ -133,6 +137,7 @@ interface StoredRun {
   effort?: string;
   mode: "default" | "plan";
   title?: string;
+  turnCount?: number;
   updatedAt: string;
 }
 
@@ -159,6 +164,7 @@ function persist(run: Run) {
       effort: run.effort,
       mode: run.mode,
       title: run.title,
+      turnCount: run.turnOffset + run.turns.length,
       updatedAt: new Date().toISOString(),
     };
     const entries = Object.values(store).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 200);
@@ -182,7 +188,7 @@ class AgyConnection {
     const bin = await resolveAgy();
     const args = ["acp"];
     if (this.sandbox) args.push("--sandbox");
-    this.proc = spawn(bin.realPath, args, { stdio: ["pipe", "pipe", "pipe"], env: agyEnv() });
+    this.proc = spawn(bin.realPath, args, { stdio: ["pipe", "pipe", "pipe"], env: agyEnv(), detached: process.platform !== "win32" });
     this.alive = true;
     this.proc.stderr!.on("data", (d) => {
       this.stderrTail = (this.stderrTail + String(d)).slice(-4000);
@@ -222,7 +228,14 @@ class AgyConnection {
 
   kill() {
     this.alive = false;
-    this.proc?.kill();
+    const pid = this.proc?.pid;
+    if (!pid) return;
+    try {
+      if (process.platform !== "win32") process.kill(-pid, "SIGTERM");
+      else this.proc.kill();
+    } catch {
+      this.proc.kill();
+    }
   }
 }
 
@@ -304,6 +317,7 @@ export class Manager {
     const d = decide(run.policy, call, run.roots, run.cwd);
     const title = String(call.title ?? call.kind ?? "tool");
     const turn = run.turns.at(-1);
+    if (call.toolCallId) turn?.gated.add(call.toolCallId);
     const record = (outcome: string, reason: string) => {
       turn?.permissions.push({ title, kind: call.kind ?? "other", outcome, reason });
       pushEvent(run, `permission ${outcome.toUpperCase()} [${question ? "question" : call.kind ?? "other"}] ${title} (${reason})`);
@@ -441,7 +455,17 @@ export class Manager {
       pending: new Map(),
       replaying: false,
       timeoutMinutes: opts.timeoutMinutes ?? 30,
+      turnOffset: 0,
+      resumed: !!opts.sessionId,
     };
+    if (opts.sessionId) {
+      const prior = Object.values(loadStore()).find((r) => r.sessionId === opts.sessionId);
+      if (prior) {
+        run.id = prior.id;
+        run.title = prior.title;
+        run.turnOffset = prior.turnCount ?? 1;
+      }
+    }
     const backend = opts.backend ?? (process.env.CAPY_AGY_BACKEND as Backend | undefined) ?? "auto";
     if (backend === "headless") {
       run.backend = "headless";
@@ -510,20 +534,21 @@ export class Manager {
       status: "running",
       text: "",
       toolCalls: new Map(),
+      gated: new Set(),
       permissions: [],
       gitBefore: await snapshot(run.cwd),
       done,
       finish,
     };
     run.turns.push(turn);
-    pushEvent(run, `turn ${run.turns.length} started (${run.backend}${run.sandbox ? ", sandbox" : ""})`);
+    pushEvent(run, `turn ${run.turnOffset + run.turns.length} started (${run.backend}${run.sandbox ? ", sandbox" : ""})`);
     if (run.timeoutMinutes > 0) {
       run.timer = setTimeout(() => {
         pushEvent(run, `timeout after ${run.timeoutMinutes} min, cancelling`);
         this.cancel(run.id).catch(() => undefined);
       }, run.timeoutMinutes * 60_000);
     }
-    const text = run.turns.length === 1 ? `${BOUNDARY}\n${prompt}` : prompt;
+    const text = run.turns.length === 1 && !run.resumed ? `${BOUNDARY}\n${prompt}` : prompt;
     if (run.backend === "headless") {
       this.runHeadless(run, turn, text).catch((e) => this.endTurn(run, "failed", undefined, explain(e)));
       return;
@@ -550,7 +575,14 @@ export class Manager {
     const ac = new AbortController();
     this.headlessAbort.set(run.id, ac);
     const { stdout, stderr } = await new Promise<{ stdout: string; stderr: string }>((res, rej) => {
-      const p = spawn(bin.realPath, args, { cwd: run.cwd, env: agyEnv(), stdio: ["ignore", "pipe", "pipe"], signal: ac.signal });
+      const p = spawn(bin.realPath, args, { cwd: run.cwd, env: agyEnv(), stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+      ac.signal.addEventListener("abort", () => {
+        try {
+          process.kill(-p.pid!, "SIGTERM");
+        } catch {
+          p.kill();
+        }
+      });
       let out = "";
       let err = "";
       p.stdout.on("data", (d) => (out += d));
@@ -575,7 +607,7 @@ export class Manager {
     if (live) return live;
     const stored = loadStore()[runId] ?? Object.values(loadStore()).find((r) => r.sessionId === runId);
     if (!stored) throw new Error(`Unknown run ${runId}.`);
-    const run: Run = { ...stored, confirmed: {}, turns: [], events: [], pending: new Map(), replaying: false, timeoutMinutes: 30 };
+    const run: Run = { ...stored, confirmed: {}, turns: [], events: [], pending: new Map(), replaying: false, timeoutMinutes: 30, turnOffset: stored.turnCount ?? 0, resumed: true };
     this.runs.set(run.id, run);
     return run;
   }
@@ -635,7 +667,7 @@ export function report(run: Run, opts: { events?: number } = {}) {
     session_id: run.sessionId,
     backend: run.backend,
     status: turn?.status ?? "idle",
-    turn: run.turns.length,
+    turn: run.turnOffset + run.turns.length,
     title: run.title,
     cwd: run.cwd,
     policy: run.policy,
@@ -674,11 +706,11 @@ export function report(run: Run, opts: { events?: number } = {}) {
         : "(agy returned no final message)");
     result.files_changed = turn.git?.changedSinceStart ?? [];
     if (turn.git?.isRepo) {
-      result.diff_stat = turn.git.diffStat;
+      result.diff_stat_vs_head = turn.git.diffStat;
       result.git_status = turn.git.status;
       if (turn.git.headMoved) result.warning = "HEAD moved during the run: agy created or switched commits. Inspect git log.";
     }
-    result.actions = toolCalls.slice(-40).map((t) => `[${t.kind}] ${t.title}: ${t.status}`);
+    result.actions = [...turn.toolCalls.entries()].slice(-40).map(([id, t]) => `[${t.kind}] ${t.title}: ${t.status}${turn.gated.has(id) ? "" : " (no permission request: ran under agy's own rules)"}`);
     result.usage = turn.usage;
   }
   result.permissions = turn.permissions.map((p) => `${p.outcome} [${p.kind}] ${p.title}: ${p.reason}`);

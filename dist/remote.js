@@ -42928,7 +42928,7 @@ async function changes(cwd, before) {
 }
 
 // src/core.ts
-var VERSION = "0.2.0";
+var VERSION = "0.2.1";
 var MAX_EVENTS = 300;
 var MAX_TEXT = 6e4;
 var ASK_TIMEOUT_MS = 12e4;
@@ -43897,7 +43897,7 @@ async function taskReport(t, events = 6) {
       const d = await ws.diff(t);
       out.files_in_diff = d.files;
       out.diff_stat = d.stat || "(no changes)";
-      if (d.byproducts.length) out.byproducts_excluded = d.byproducts;
+      out.byproducts_excluded = d.byproducts;
       out.diff_chars = d.diff.length;
       if (d.diff.length > cfg.max_inline_diff_chars) {
         out.diff = d.diff.slice(0, cfg.max_inline_diff_chars);
@@ -43946,7 +43946,7 @@ function buildServer() {
         effort: external_exports.enum(["none", "low", "medium", "high", "xhigh", "max"]).optional(),
         mode: external_exports.enum(["default", "plan"]).optional(),
         policy: external_exports.enum(["workspace", "read-only", "trusted"]).optional().describe("Permission policy for what agy asks about (default workspace)."),
-        timeout_minutes: external_exports.number().int().min(1).max(240).optional().describe("Cancel the turn after this many minutes (default " + cfg.default_timeout_minutes + ", capped at " + cfg.max_timeout_minutes + ")."),
+        timeout_minutes: external_exports.number().int().min(1).max(cfg.max_timeout_minutes).optional().describe("Cancel the turn after this many minutes (default " + cfg.default_timeout_minutes + ", capped at " + cfg.max_timeout_minutes + ")."),
         ...cfg.allow_no_sandbox ? { sandbox: external_exports.boolean().optional().describe("agy acp --sandbox (default true).") } : {},
         wait_seconds: wait
       }

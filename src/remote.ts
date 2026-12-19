@@ -83,7 +83,7 @@ async function taskReport(t: Task, events = 6) {
       const d = await ws.diff(t);
       out.files_in_diff = d.files;
       out.diff_stat = d.stat || "(no changes)";
-      if (d.byproducts.length) out.byproducts_excluded = d.byproducts;
+      out.byproducts_excluded = d.byproducts;
       out.diff_chars = d.diff.length;
       if (d.diff.length > cfg.max_inline_diff_chars) {
         out.diff = d.diff.slice(0, cfg.max_inline_diff_chars);
@@ -148,7 +148,7 @@ function buildServer() {
         effort: z.enum(["none", "low", "medium", "high", "xhigh", "max"]).optional(),
         mode: z.enum(["default", "plan"]).optional(),
         policy: z.enum(["workspace", "read-only", "trusted"]).optional().describe("Permission policy for what agy asks about (default workspace)."),
-        timeout_minutes: z.number().int().min(1).max(240).optional().describe("Cancel the turn after this many minutes (default " + cfg.default_timeout_minutes + ", capped at " + cfg.max_timeout_minutes + ")."),
+        timeout_minutes: z.number().int().min(1).max(cfg.max_timeout_minutes).optional().describe("Cancel the turn after this many minutes (default " + cfg.default_timeout_minutes + ", capped at " + cfg.max_timeout_minutes + ")."),
         ...(cfg.allow_no_sandbox ? { sandbox: z.boolean().optional().describe("agy acp --sandbox (default true).") } : {}),
         wait_seconds: wait,
       },

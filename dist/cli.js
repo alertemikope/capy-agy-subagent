@@ -10275,7 +10275,7 @@ async function changes(cwd, before) {
 }
 
 // src/core.ts
-var VERSION = "0.2.0";
+var VERSION = "0.2.1";
 var MAX_EVENTS = 300;
 var MAX_TEXT = 6e4;
 var ASK_TIMEOUT_MS = 12e4;

@@ -9,7 +9,7 @@ import { agyEnv, resolveAgy, runAgy } from "./binary.js";
 import { commandOf, decide, isQuestion, type PolicyName } from "./policy.js";
 import { changes, snapshot, type GitChanges, type GitSnapshot } from "./git.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 export type RunStatus = "running" | "completed" | "failed" | "cancelled";
 export type Backend = "acp" | "headless";
 export type AskHandling = "caller" | "deny" | "allow";

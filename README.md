@@ -67,7 +67,7 @@ sequenceDiagram
 | `agy_cancel`, `agy_close` | Cancel the turn; delete the task's worktree. |
 | `agy_list`, `agy_models`, `agy_doctor` | Tasks on the server, models of the signed-in account, health (install, sign-in, ACP, limits). |
 
-The final result has the usual fields (`summary`, `files_edited_by_agy`, `files_changed`, `actions`, `permissions`, `model.confirmed`, `usage`) plus `base_sha`, `files_in_diff`, `diff_stat`, `diff`, `diff_truncated`, `byproducts_excluded` (e.g. `__pycache__/`, `.pytest_cache/`, `node_modules/` are never put in the diff) and `how_to_apply`. Apply it in a checkout at `base_sha` (with the same uncommitted changes you sent as `patch`): `git apply --check d.patch && git apply d.patch`.
+Every tool returns its result as JSON text. The final result has the usual fields (`summary`, `files_edited_by_agy`, `files_changed`, `actions`, `permissions`, `model.confirmed`, `usage`) plus `base_sha`, `files_in_diff`, `diff_stat`, `diff`, `diff_truncated`, `byproducts_excluded` (e.g. `__pycache__/`, `.pytest_cache/`, `node_modules/` are never put in the diff) and `how_to_apply`. Apply it in a checkout at `base_sha` (with the same uncommitted changes you sent as `patch`): `git apply --check d.patch && git apply d.patch`.
 
 ### Deploy on a Linux box
 
@@ -75,7 +75,7 @@ Requirements: 64-bit Linux with systemd, Node.js ≥ 20, git, and Caddy already 
 
 ```bash
 git clone https://github.com/alertemikope/capy-agy-subagent && cd capy-agy-subagent
-sudo bash deploy/install.sh --ref v0.2.0 --domain agy.example.com --repo you/your-repo:push --repo you/other-repo
+sudo bash deploy/install.sh --ref v0.2.1 --domain agy.example.com --repo you/your-repo:push --repo you/other-repo
 ```
 
 The installer is idempotent (re-run it to add `--repo` entries or upgrade with `--ref`). It:
@@ -123,7 +123,7 @@ Rotate the token: `sudo rm /etc/capy-agy/bearer-token && sudo bash deploy/instal
 
 Open `https://capy.ai/settings/mcp?github=https://github.com/alertemikope/capy-agy-subagent`, or go to **Settings → MCP & plugins → From GitHub repository** and paste the repository URL. Review it, then **Add plugin**.
 
-The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.2.0` through a `/bin/sh` launcher that fixes `PATH`, and it adds the `agy-subagent` skill. On device threads, see the note under Requirements.
+The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.2.1` through a `/bin/sh` launcher that fixes `PATH`, and it adds the `agy-subagent` skill. On device threads, see the note under Requirements.
 
 ### CLI (works from any thread's bash on the machine where agy is signed in)
 

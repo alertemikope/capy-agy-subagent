@@ -6,7 +6,7 @@
       "command": "/bin/sh",
       "args": [
         "-c",
-        "command -v npx >/dev/null 2>&1 || PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.volta/bin:$HOME/.bun/bin\"; command -v npx >/dev/null 2>&1 || { [ -s \"$HOME/.nvm/nvm.sh\" ] && . \"$HOME/.nvm/nvm.sh\" >/dev/null 2>&1; }; exec npx -y github:alertemikope/capy-agy-subagent#v0.2.0"
+        "command -v npx >/dev/null 2>&1 || PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.volta/bin:$HOME/.bun/bin\"; command -v npx >/dev/null 2>&1 || { [ -s \"$HOME/.nvm/nvm.sh\" ] && . \"$HOME/.nvm/nvm.sh\" >/dev/null 2>&1; }; exec npx -y github:alertemikope/capy-agy-subagent#v0.2.1"
       ]
     }
   }

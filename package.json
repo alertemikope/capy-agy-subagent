@@ -1,0 +1,52 @@
+{
+  "name": "capy-agy-subagent",
+  "version": "0.1.0",
+  "description": "Capy plugin + MCP server + CLI that delegates coding tasks to the official Antigravity CLI (agy) over ACP",
+  "scripts": {
+    "build": "esbuild src/mcp.ts src/cli.ts --bundle --platform=node --format=esm --target=node20 --outdir=dist --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\"",
+    "typecheck": "tsc -p .",
+    "test": "node --test test/"
+  },
+  "author": "alertemikope",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "@agentclientprotocol/sdk": "^2.15.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "capy-agy-subagent": "bin/capy-agy-mcp.mjs",
+    "capy-agy-mcp": "bin/capy-agy-mcp.mjs",
+    "capy-agy": "bin/capy-agy.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "skills",
+    "plugin.json",
+    "mcp.json",
+    "README.md",
+    "LICENSE",
+    "assets"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "capy",
+    "antigravity",
+    "agy",
+    "acp",
+    "mcp",
+    "subagent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alertemikope/capy-agy-subagent.git"
+  },
+  "homepage": "https://github.com/alertemikope/capy-agy-subagent"
+}

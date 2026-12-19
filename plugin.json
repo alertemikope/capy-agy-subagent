@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "agy-subagent",
+  "version": "0.1.0",
+  "description": "Delegate coding tasks to the person's official, signed-in Antigravity CLI (agy) over ACP, scoped to one workspace, and get edits plus a summary back.",
+  "license": "MIT",
+  "homepage": "https://github.com/alertemikope/capy-agy-subagent",
+  "repository": "https://github.com/alertemikope/capy-agy-subagent",
+  "keywords": [
+    "antigravity",
+    "agy",
+    "acp",
+    "subagent",
+    "gemini"
+  ],
+  "extensions": {
+    "ai.capy": {
+      "displayName": "Antigravity (agy) subagent",
+      "icon": "assets/icon.svg"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
+  "mcpServers": {
+    "agy": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "github:alertemikope/capy-agy-subagent#v0.1.0"
+      ]
+    }
+  }
+}

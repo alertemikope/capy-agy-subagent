@@ -68,8 +68,12 @@ async function resolveAgyUncached(): Promise<AgyBinary> {
   return { path, realPath, version: stdout.trim().split("\n")[0] ?? "unknown", signature };
 }
 
+const PRIVATE_ENV = ["CREDENTIALS_DIRECTORY", "CAPY_AGY_CONFIG", "CAPY_AGY_GH_TOKEN_FILE", "GIT_ASKPASS", "GIT_SSH_COMMAND", "GH_TOKEN", "GITHUB_TOKEN"];
+
 export function agyEnv(): NodeJS.ProcessEnv {
-  return { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
+  const env: NodeJS.ProcessEnv = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
+  for (const k of PRIVATE_ENV) delete env[k];
+  return env;
 }
 
 export async function runAgy(args: string[], opts: { cwd?: string; timeoutMs?: number; input?: string } = {}) {

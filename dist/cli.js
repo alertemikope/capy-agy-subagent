@@ -10089,8 +10089,11 @@ async function resolveAgyUncached() {
   const { stdout } = await run(realPath, ["--version"], { timeout: 3e4, env: agyEnv() });
   return { path, realPath, version: stdout.trim().split("\n")[0] ?? "unknown", signature };
 }
+var PRIVATE_ENV = ["CREDENTIALS_DIRECTORY", "CAPY_AGY_CONFIG", "CAPY_AGY_GH_TOKEN_FILE", "GIT_ASKPASS", "GIT_SSH_COMMAND", "GH_TOKEN", "GITHUB_TOKEN"];
 function agyEnv() {
-  return { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
+  const env = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
+  for (const k of PRIVATE_ENV) delete env[k];
+  return env;
 }
 async function runAgy(args, opts = {}) {
   const bin = await resolveAgy();
@@ -10272,7 +10275,7 @@ async function changes(cwd, before) {
 }
 
 // src/core.ts
-var VERSION = "0.1.4";
+var VERSION = "0.2.0";
 var MAX_EVENTS = 300;
 var MAX_TEXT = 6e4;
 var ASK_TIMEOUT_MS = 12e4;

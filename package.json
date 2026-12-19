@@ -1,9 +1,9 @@
 {
   "name": "capy-agy-subagent",
-  "version": "0.1.4",
-  "description": "Capy plugin + MCP server + CLI that delegates coding tasks to the official Antigravity CLI (agy) over ACP",
+  "version": "0.2.0",
+  "description": "Capy plugin + MCP server (stdio or remote Streamable HTTP) + CLI that delegates coding tasks to the official Antigravity CLI (agy) over ACP",
   "scripts": {
-    "build": "esbuild src/mcp.ts src/cli.ts --bundle --platform=node --format=esm --target=node20 --outdir=dist --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\"",
+    "build": "esbuild src/mcp.ts src/cli.ts src/remote.ts --bundle --platform=node --format=esm --target=node20 --outdir=dist --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\"",
     "typecheck": "tsc -p .",
     "test": "node --test test/"
   },
@@ -21,7 +21,8 @@
   "bin": {
     "capy-agy-subagent": "bin/capy-agy-mcp.mjs",
     "capy-agy-mcp": "bin/capy-agy-mcp.mjs",
-    "capy-agy": "bin/capy-agy.mjs"
+    "capy-agy": "bin/capy-agy.mjs",
+    "capy-agy-remote": "bin/capy-agy-remote.mjs"
   },
   "files": [
     "bin",
@@ -31,7 +32,8 @@
     "mcp.json",
     "README.md",
     "LICENSE",
-    "assets"
+    "assets",
+    "deploy"
   ],
   "engines": {
     "node": ">=20"

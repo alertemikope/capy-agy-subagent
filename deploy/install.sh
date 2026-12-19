@@ -194,5 +194,11 @@ fi
 say "Done"
 [ -n "$DOMAIN" ] && echo "MCP URL:   https://$DOMAIN/mcp"
 echo "Token:     sudo cat $ETC/bearer-token   (run it yourself; header: Authorization: Bearer <token>)"
-for pub in "$ETC"/keys/*.pub; do [ -f "$pub" ] && echo "Deploy key for $(basename "$pub" .pub | sed 's/__/\//'): $pub"; done
+for pub in "$ETC"/keys/*.pub; do
+  [ -f "$pub" ] || continue
+  repo="$(basename "$pub" .pub | sed 's/__/\//')"
+  echo "Deploy key for $repo (public; add it to the repo, with write access only if push is enabled):"
+  cat "$pub"
+done
+echo "agy sign-in for $SVC_USER: $(sudo -u "$SVC_USER" -H env AGY_CLI_DISABLE_AUTO_UPDATE=true "$SVC_HOME/.local/bin/agy" login --status >/dev/null 2>&1 && echo signed in || echo NOT signed in - run: sudo -iu $SVC_USER agy)"
 exit 0

@@ -1,11 +1,16 @@
 ---
 name: agy-subagent
-description: Use when the person asks to use agy, Antigravity or Gemini as a coding subagent, or wants a second coding agent on a self-contained change in a local repo. Delegates the task to their official, signed-in Antigravity CLI (agy) on their own machine, then you verify agy's diff.
+description: Use when the person asks to use agy, Antigravity or Gemini as a coding subagent, or wants a second coding agent on a self-contained change in a repo. Delegates the task to their official, signed-in Antigravity CLI (agy), preferably through the remote agy MCP tools (any thread, returns a diff to apply), else through the CLI on their own machine, then you verify agy's diff.
 ---
 
 # Delegate coding work to Antigravity (agy)
 
-agy is Google's official Antigravity CLI. The `capy-agy` bridge from alertemikope/capy-agy-subagent drives the person's own signed-in `agy` over the Agent Client Protocol (`agy acp --sandbox`). It keeps agy inside one workspace directory and returns agy's summary and the files it touched. agy never commits; you review and commit.
+agy is Google's official Antigravity CLI. The bridge from alertemikope/capy-agy-subagent drives the person's own signed-in `agy` over the Agent Client Protocol (`agy acp --sandbox`), inside one workspace, and returns agy's summary and its changes. agy never commits; you review and commit.
+
+There are two routes. Pick the first one that is available:
+
+1. **Remote MCP tools (preferred, any thread: device or cloud).** The person hosts the agy server on their own Linux box; agy works there in a throwaway git worktree of an allowlisted repository and you get a unified diff back. Available when `search({ query: "agy_repos", namespace: "agy" })` lists `tools.agy.agy_repos` (and `agy_run` takes `repo`).
+2. **CLI on the device (fallback).** Only on a thread whose workspace is on the person's own computer where agy is signed in. See "CLI route".
 
 ## When to delegate
 
@@ -16,7 +21,20 @@ agy is Google's official Antigravity CLI. The `capy-agy` bridge from alertemikop
 - **Do it yourself instead** when the task needs Capy tools (PRs, issues, Slack, Drive), credentials, network access, git operations, or several repositories, or when explaining it would take longer than doing it.
 - **Quota:** agy runs on the person's personal quota. Keep at most two runs at once, and do not batch many runs.
 
-## Where it works
+## Remote route (MCP tools)
+
+1. `tools.agy.agy_repos({})` lists the allowlist (`owner/name`, `default_base`, `push`). If your repo is not on it, use the CLI route or ask the person to add it on the server (`sudo bash /opt/capy-agy-subagent/deploy/install.sh --repo owner/name`, then a deploy key). Do not try to work around the allowlist.
+2. Find what the server can fetch: `base` must be a **pushed** branch or full commit sha (`git rev-parse HEAD` if it is pushed, else `git merge-base HEAD origin/main`). Send local work that is not on the remote as `patch`: `git diff --binary <base>` (includes uncommitted changes to tracked files; `git add -N` new files first so they are included). Max 5 MB.
+3. `tools.agy.agy_run({ repo, base, patch?, prompt, model?, effort?, policy?, timeout_minutes?, wait_seconds: 45 })`. Each call returns within about 50 s. While `status` is `preparing` or `running`, call `agy_wait({ task_id, wait_seconds: 45 })`. Answer `pending_requests` with `agy_decide({ task_id, request_id, choice: "allow" | "deny" | optionId })` (denied after 120 s). For long runs, a `wait` between polls is fine; the task keeps running on the server.
+4. When the turn ends, the result has `summary`, `diff`, `diff_stat`, `files_in_diff`, `diff_truncated`, `base_sha` and `byproducts_excluded`. If `diff_truncated` is true, fetch the whole diff with `agy_diff({ task_id, offset, limit })`.
+5. **Apply it** in your checkout at `base_sha` (with the same uncommitted changes you sent as `patch`): write `diff` verbatim to a file in `~/.capy/work/agy-<task>/agy.diff` (with `tools.capy.write`, not an echo that could mangle it), then `git apply --check agy.diff && git apply agy.diff`. If your checkout moved, try `git apply --3way agy.diff`. Never apply a diff you have not read.
+6. Follow-ups: `agy_follow_up({ task_id, prompt })` keeps agy's context and worktree; the next diff is cumulative from base, so revert the previous one (`git apply -R`) or apply only the new hunks.
+7. Finish with `agy_close({ task_id })` once applied (idle tasks are deleted after 24 h anyway). `agy_push({ task_id })` pushes a new `agy/<task>` branch instead, only when the person wants a branch and the repo allows it.
+8. `agy_doctor` shows sign-in, limits and the allowlist; `agy_models` the models. At most 2 tasks run at once on the server.
+
+Then do "Verify before you trust it" below on your local checkout.
+
+## CLI route: where it works
 
 agy is installed and signed in only on the person's own computer, so use this from a thread whose workspace is on that device.
 
@@ -24,12 +42,12 @@ agy is installed and signed in only on the person's own computer, so use this fr
 - Never touch its credentials (`~/.gemini`, the Keychain).
 - Never pass `--dangerously-skip-permissions`.
 
-## How to call it
+## CLI route: how to call it
 
-**On a paired device, use the CLI through bash.** As of Capy desktop 0.13 (December 2026), device threads do not load plugin STDIO servers, so there are no MCP tools there. If `search({ query: "agy", namespace: "agy" })` does list `tools.agy.agy_run`, see "MCP tools" below.
+Use this when the remote tools are not listed. As of Capy desktop 0.13 (December 2026), device threads do not load plugin STDIO servers, so the CLI through bash is the local route. If `tools.agy.agy_run` is listed but takes `cwd` instead of `repo`, it is the local stdio server: see "Local MCP tools" below.
 
 ```bash
-AGY="npx -y -p github:alertemikope/capy-agy-subagent#v0.1.4 capy-agy"   # pinned; about 6 s cold start, cached afterwards
+AGY="npx -y -p github:alertemikope/capy-agy-subagent#v0.2.0 capy-agy"   # pinned; about 6 s cold start, cached afterwards
 W=~/.capy/work/agy-<short-task-name>; mkdir -p "$W"   # per-task folder; don't share /tmp across threads
 $AGY doctor        # expect signature "google", signed_in true, acp "ok"
 ```
@@ -69,7 +87,7 @@ Flags:
   - `warning`: for example "HEAD moved".
   - `usage`.
 
-**MCP tools**, only where they are actually listed:
+**Local MCP tools** (stdio server, `agy_run` takes `cwd`), only where they are actually listed:
 - `agy_run` takes the same options as the CLI and returns within about 50 s.
 - While `status` is `running`, call `agy_wait`.
 - Answer each `pending_requests` entry with `agy_decide`, using `allow`, `deny`, or an `optionId` for agy's questions. Unanswered requests are denied after 120 s.

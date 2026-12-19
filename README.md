@@ -30,7 +30,7 @@ It ships three things:
 
 Open `https://capy.ai/settings/mcp?github=https://github.com/alertemikope/capy-agy-subagent`, or go to **Settings → MCP & plugins → From GitHub repository** and paste the repository URL. Review it, then **Add plugin**.
 
-The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.1.3` through a `/bin/sh` launcher that fixes `PATH`, and it adds the `agy-subagent` skill. On device threads, see the note under Requirements.
+The plugin's MCP server runs `npx -y github:alertemikope/capy-agy-subagent#v0.1.4` through a `/bin/sh` launcher that fixes `PATH`, and it adds the `agy-subagent` skill. On device threads, see the note under Requirements.
 
 ### CLI (works from any thread's bash on the machine where agy is signed in)
 

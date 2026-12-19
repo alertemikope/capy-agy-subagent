@@ -1,6 +1,6 @@
 {
   "name": "capy-agy-subagent",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Capy plugin + MCP server + CLI that delegates coding tasks to the official Antigravity CLI (agy) over ACP",
   "scripts": {
     "build": "esbuild src/mcp.ts src/cli.ts --bundle --platform=node --format=esm --target=node20 --outdir=dist --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\"",

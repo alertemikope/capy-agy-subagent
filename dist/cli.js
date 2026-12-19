@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync as readFileSync2, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join as join3, resolve as resolve2 } from "node:path";
+import { join as join3, relative as relative2, resolve as resolve2 } from "node:path";
 import { Readable, Writable } from "node:stream";
 
 // node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js
@@ -10225,12 +10225,20 @@ import { readFileSync } from "node:fs";
 import { join as join2 } from "node:path";
 import { promisify as promisify2 } from "node:util";
 var run2 = promisify2(execFile2);
+var lastError;
 async function git(cwd, args) {
+  const opts = { cwd, timeout: 2e4, maxBuffer: 16 * 1024 * 1024 };
   try {
-    const { stdout } = await run2("git", args, { cwd, timeout: 2e4, maxBuffer: 16 * 1024 * 1024 });
-    return stdout;
-  } catch {
-    return void 0;
+    return (await run2("git", args, opts)).stdout;
+  } catch (first) {
+    const env = { ...process.env };
+    delete env.CAPY_GIT_TRIED;
+    try {
+      return (await run2("git", args, { ...opts, env })).stdout;
+    } catch (e) {
+      lastError = String(e?.stderr || e?.message || first?.message || e).trim().slice(0, 300);
+      return void 0;
+    }
   }
 }
 function pathOf(line) {
@@ -10246,8 +10254,9 @@ function hashFile(root, rel) {
   }
 }
 async function snapshot(cwd) {
+  lastError = void 0;
   const root = (await git(cwd, ["rev-parse", "--show-toplevel"]))?.trim();
-  if (!root) return { isRepo: false, status: [], hashes: /* @__PURE__ */ new Map() };
+  if (!root) return { isRepo: false, status: [], hashes: /* @__PURE__ */ new Map(), error: /not a git repository/i.test(lastError ?? "") ? void 0 : lastError };
   const head = (await git(cwd, ["rev-parse", "HEAD"]))?.trim();
   const status = (await git(root, ["status", "--porcelain=v1", "--untracked-files=all"]) ?? "").split("\n").filter(Boolean);
   const hashes = new Map(status.map((l) => [pathOf(l), hashFile(root, pathOf(l))]));
@@ -10255,7 +10264,7 @@ async function snapshot(cwd) {
 }
 async function changes(cwd, before) {
   const after = await snapshot(cwd);
-  if (!after.isRepo) return { isRepo: false, changedSinceStart: [], status: [] };
+  if (!after.isRepo) return { isRepo: false, changedSinceStart: [], status: [], error: after.error ?? before.error };
   const paths = /* @__PURE__ */ new Set([...before.hashes.keys(), ...after.hashes.keys()]);
   const changedSinceStart = [...paths].filter((p) => (before.hashes.get(p) ?? "clean") !== (after.hashes.get(p) ?? "clean"));
   const diffStat = after.head ? (await git(after.root, ["diff", "--stat", "HEAD"]))?.trim() : void 0;
@@ -10263,7 +10272,7 @@ async function changes(cwd, before) {
 }
 
 // src/core.ts
-var VERSION = "0.1.3";
+var VERSION = "0.1.4";
 var MAX_EVENTS = 300;
 var MAX_TEXT = 6e4;
 var ASK_TIMEOUT_MS = 12e4;
@@ -10327,13 +10336,15 @@ function persist(run3) {
   }
 }
 var AgyConnection = class {
-  constructor(manager, sandbox) {
+  constructor(manager, sandbox, cwd) {
     this.manager = manager;
     this.sandbox = sandbox;
+    this.cwd = cwd;
     this.ready = this.start();
   }
   manager;
   sandbox;
+  cwd;
   proc;
   conn;
   stderrTail = "";
@@ -10343,7 +10354,7 @@ var AgyConnection = class {
     const bin = await resolveAgy();
     const args = ["acp"];
     if (this.sandbox) args.push("--sandbox");
-    this.proc = spawn(bin.realPath, args, { stdio: ["pipe", "pipe", "pipe"], env: agyEnv(), detached: process.platform !== "win32" });
+    this.proc = spawn(bin.realPath, args, { cwd: this.cwd, stdio: ["pipe", "pipe", "pipe"], env: agyEnv(), detached: process.platform !== "win32" });
     this.alive = true;
     this.proc.stderr.on("data", (d) => {
       this.stderrTail = (this.stderrTail + String(d)).slice(-4e3);
@@ -10434,20 +10445,24 @@ var Manager = class {
   bySession = /* @__PURE__ */ new Map();
   headlessAbort = /* @__PURE__ */ new Map();
   maxConcurrent = Math.max(1, Number(process.env.CAPY_AGY_MAX_CONCURRENT ?? 2));
-  async connection(sandbox) {
-    let c = this.connections.get(sandbox);
+  key(run3) {
+    return `${run3.sandbox ? "sandbox" : "open"}:${run3.cwd}`;
+  }
+  async connection(run3) {
+    const key = this.key(run3);
+    let c = this.connections.get(key);
     if (!c || !c.alive) {
-      c = new AgyConnection(this, sandbox);
-      this.connections.set(sandbox, c);
-      c.ready.catch(() => this.connections.delete(sandbox));
+      c = new AgyConnection(this, run3.sandbox, run3.cwd);
+      this.connections.set(key, c);
+      c.ready.catch(() => this.connections.delete(key));
     }
     await c.ready;
     return c;
   }
   onConnectionLost(c, msg) {
-    if (this.connections.get(c.sandbox) === c) this.connections.delete(c.sandbox);
+    for (const [k, v] of this.connections) if (v === c) this.connections.delete(k);
     for (const run3 of this.runs.values()) {
-      if (run3.backend === "acp" && run3.sandbox === c.sandbox && run3.turns.at(-1)?.status === "running") {
+      if (run3.backend === "acp" && run3.sandbox === c.sandbox && run3.cwd === c.cwd && run3.turns.at(-1)?.status === "running") {
         this.endTurn(run3, "failed", void 0, msg);
       }
     }
@@ -10537,7 +10552,8 @@ var Manager = class {
       case "tool_call_update": {
         if (!turn) break;
         const prev = turn.toolCalls.get(u.toolCallId);
-        const next = { title: u.title ?? prev?.title ?? u.toolCallId, kind: u.kind ?? prev?.kind ?? "other", status: u.status ?? prev?.status ?? "pending" };
+        const paths = Array.isArray(u.locations) && u.locations.length ? u.locations.map((l) => relative2(run3.cwd, resolve2(run3.cwd, String(l.path))) || ".") : prev?.paths ?? [];
+        const next = { title: u.title ?? prev?.title ?? u.toolCallId, kind: u.kind ?? prev?.kind ?? "other", status: u.status ?? prev?.status ?? "pending", paths };
         turn.toolCalls.set(u.toolCallId, next);
         if (!prev || prev.status !== next.status) pushEvent(run3, `tool [${next.kind}] ${next.title}: ${next.status}`);
         break;
@@ -10628,7 +10644,7 @@ var Manager = class {
     return run3;
   }
   async openAcpSession(run3, resumeId) {
-    const c = await this.connection(run3.sandbox);
+    const c = await this.connection(run3);
     const base = { cwd: run3.cwd, mcpServers: [], ...run3.roots.length > 1 ? { additionalDirectories: run3.roots.slice(1) } : {} };
     let res;
     if (resumeId) {
@@ -10694,7 +10710,7 @@ ${prompt}` : prompt;
       this.runHeadless(run3, turn, text).catch((e) => this.endTurn(run3, "failed", void 0, explain(e)));
       return;
     }
-    const c = await this.connection(run3.sandbox);
+    const c = await this.connection(run3);
     c.conn.agent.request("session/prompt", { sessionId: run3.sessionId, prompt: [{ type: "text", text }] }).then((r) => {
       turn.usage = r?.usage ?? turn.usage;
       return this.endTurn(run3, r?.stopReason === "cancelled" ? "cancelled" : "completed", r?.stopReason);
@@ -10752,7 +10768,7 @@ ${prompt}` : prompt;
     if (this.running() >= this.maxConcurrent && run3.turns.at(-1)?.status !== "running") {
       throw new Error(`${this.maxConcurrent} agy runs are already in progress (personal quota guard).`);
     }
-    if (run3.backend === "acp" && (!this.bySession.has(run3.sessionId) || !this.connections.get(run3.sandbox)?.alive)) {
+    if (run3.backend === "acp" && (!this.bySession.has(run3.sessionId) || !this.connections.get(this.key(run3))?.alive)) {
       try {
         await this.openAcpSession(run3, run3.sessionId);
       } catch (e) {
@@ -10772,7 +10788,7 @@ ${prompt}` : prompt;
       return run3;
     }
     for (const p of [...run3.pending.values()]) p.settle(void 0, "run cancelled");
-    await this.connections.get(run3.sandbox)?.conn.agent.notify("session/cancel", { sessionId: run3.sessionId }).catch(() => void 0);
+    await this.connections.get(this.key(run3))?.conn.agent.notify("session/cancel", { sessionId: run3.sessionId }).catch(() => void 0);
     await Promise.race([turn.done, new Promise((r) => setTimeout(r, 15e3))]);
     if (turn.status === "running") await this.endTurn(run3, "cancelled", "cancelled (forced)");
     return run3;
@@ -10831,7 +10847,11 @@ function report(run3, opts = {}) {
     if (turn.error) result.error = turn.error;
     const denied = turn.permissions.filter((p) => p.outcome === "deny");
     result.summary = turn.text.trim() || (denied.length ? `(agy ended the turn without a final message right after a denied request: ${denied.at(-1).title}. agy stops its turn when a permission is denied; send a follow-up to continue within the workspace.)` : "(agy returned no final message)");
+    const edited = /* @__PURE__ */ new Set();
+    for (const [, t] of turn.toolCalls) if (["edit", "delete", "move"].includes(t.kind) && t.status === "completed") for (const p of t.paths) edited.add(p);
+    result.files_edited_by_agy = [...edited];
     result.files_changed = turn.git?.changedSinceStart ?? [];
+    if (turn.git?.error) result.git_error = turn.git.error;
     if (turn.git?.isRepo) {
       result.diff_stat_vs_head = turn.git.diffStat;
       result.git_status = turn.git.status;

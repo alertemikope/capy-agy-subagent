@@ -2,14 +2,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { client, ndJsonStream, type ClientConnection, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { agyEnv, resolveAgy, runAgy } from "./binary.js";
 import { commandOf, decide, isQuestion, type PolicyName } from "./policy.js";
 import { changes, snapshot, type GitChanges, type GitSnapshot } from "./git.js";
 
-export const VERSION = "0.1.3";
+export const VERSION = "0.1.4";
 export type RunStatus = "running" | "completed" | "failed" | "cancelled";
 export type Backend = "acp" | "headless";
 export type AskHandling = "caller" | "deny" | "allow";
@@ -44,6 +44,7 @@ interface ToolCallState {
   title: string;
   kind: string;
   status: string;
+  paths: string[];
 }
 
 interface Turn {
@@ -180,7 +181,7 @@ class AgyConnection {
   alive = false;
   ready: Promise<void>;
 
-  constructor(private readonly manager: Manager, readonly sandbox: boolean) {
+  constructor(private readonly manager: Manager, readonly sandbox: boolean, readonly cwd?: string) {
     this.ready = this.start();
   }
 
@@ -188,7 +189,7 @@ class AgyConnection {
     const bin = await resolveAgy();
     const args = ["acp"];
     if (this.sandbox) args.push("--sandbox");
-    this.proc = spawn(bin.realPath, args, { stdio: ["pipe", "pipe", "pipe"], env: agyEnv(), detached: process.platform !== "win32" });
+    this.proc = spawn(bin.realPath, args, { cwd: this.cwd, stdio: ["pipe", "pipe", "pipe"], env: agyEnv(), detached: process.platform !== "win32" });
     this.alive = true;
     this.proc.stderr!.on("data", (d) => {
       this.stderrTail = (this.stderrTail + String(d)).slice(-4000);
@@ -276,7 +277,7 @@ function currentConfig(options: any[]): Record<string, string> {
 }
 
 export class Manager {
-  private connections = new Map<boolean, AgyConnection>();
+  private connections = new Map<string, AgyConnection>();
   readonly runs = new Map<string, Run>();
   private bySession = new Map<string, Run>();
   private headlessAbort = new Map<string, AbortController>();
@@ -284,21 +285,26 @@ export class Manager {
 
   constructor(readonly askHandling: AskHandling = "caller") {}
 
-  private async connection(sandbox: boolean): Promise<AgyConnection> {
-    let c = this.connections.get(sandbox);
+  private key(run: Run) {
+    return `${run.sandbox ? "sandbox" : "open"}:${run.cwd}`;
+  }
+
+  private async connection(run: Run): Promise<AgyConnection> {
+    const key = this.key(run);
+    let c = this.connections.get(key);
     if (!c || !c.alive) {
-      c = new AgyConnection(this, sandbox);
-      this.connections.set(sandbox, c);
-      c.ready.catch(() => this.connections.delete(sandbox));
+      c = new AgyConnection(this, run.sandbox, run.cwd);
+      this.connections.set(key, c);
+      c.ready.catch(() => this.connections.delete(key));
     }
     await c.ready;
     return c;
   }
 
   onConnectionLost(c: AgyConnection, msg: string) {
-    if (this.connections.get(c.sandbox) === c) this.connections.delete(c.sandbox);
+    for (const [k, v] of this.connections) if (v === c) this.connections.delete(k);
     for (const run of this.runs.values()) {
-      if (run.backend === "acp" && run.sandbox === c.sandbox && run.turns.at(-1)?.status === "running") {
+      if (run.backend === "acp" && run.sandbox === c.sandbox && run.cwd === c.cwd && run.turns.at(-1)?.status === "running") {
         this.endTurn(run, "failed", undefined, msg);
       }
     }
@@ -392,7 +398,8 @@ export class Manager {
       case "tool_call_update": {
         if (!turn) break;
         const prev = turn.toolCalls.get(u.toolCallId);
-        const next = { title: u.title ?? prev?.title ?? u.toolCallId, kind: u.kind ?? prev?.kind ?? "other", status: u.status ?? prev?.status ?? "pending" };
+        const paths = Array.isArray(u.locations) && u.locations.length ? u.locations.map((l: any) => relative(run.cwd, resolve(run.cwd, String(l.path))) || ".") : prev?.paths ?? [];
+        const next = { title: u.title ?? prev?.title ?? u.toolCallId, kind: u.kind ?? prev?.kind ?? "other", status: u.status ?? prev?.status ?? "pending", paths };
         turn.toolCalls.set(u.toolCallId, next);
         if (!prev || prev.status !== next.status) pushEvent(run, `tool [${next.kind}] ${next.title}: ${next.status}`);
         break;
@@ -487,7 +494,7 @@ export class Manager {
   }
 
   private async openAcpSession(run: Run, resumeId?: string) {
-    const c = await this.connection(run.sandbox);
+    const c = await this.connection(run);
     const base = { cwd: run.cwd, mcpServers: [], ...(run.roots.length > 1 ? { additionalDirectories: run.roots.slice(1) } : {}) };
     let res: any;
     if (resumeId) {
@@ -553,7 +560,7 @@ export class Manager {
       this.runHeadless(run, turn, text).catch((e) => this.endTurn(run, "failed", undefined, explain(e)));
       return;
     }
-    const c = await this.connection(run.sandbox);
+    const c = await this.connection(run);
     c.conn.agent
       .request("session/prompt", { sessionId: run.sessionId!, prompt: [{ type: "text", text }] })
       .then((r: any) => {
@@ -617,7 +624,7 @@ export class Manager {
     if (this.running() >= this.maxConcurrent && run.turns.at(-1)?.status !== "running") {
       throw new Error(`${this.maxConcurrent} agy runs are already in progress (personal quota guard).`);
     }
-    if (run.backend === "acp" && (!this.bySession.has(run.sessionId!) || !this.connections.get(run.sandbox)?.alive)) {
+    if (run.backend === "acp" && (!this.bySession.has(run.sessionId!) || !this.connections.get(this.key(run))?.alive)) {
       try {
         await this.openAcpSession(run, run.sessionId);
       } catch (e) {
@@ -638,7 +645,7 @@ export class Manager {
       return run;
     }
     for (const p of [...run.pending.values()]) p.settle(undefined, "run cancelled");
-    await this.connections.get(run.sandbox)?.conn.agent.notify("session/cancel", { sessionId: run.sessionId! }).catch(() => undefined);
+    await this.connections.get(this.key(run))?.conn.agent.notify("session/cancel", { sessionId: run.sessionId! }).catch(() => undefined);
     await Promise.race([turn.done, new Promise((r) => setTimeout(r, 15_000))]);
     if (turn.status === "running") await this.endTurn(run, "cancelled", "cancelled (forced)");
     return run;
@@ -704,7 +711,11 @@ export function report(run: Run, opts: { events?: number } = {}) {
       (denied.length
         ? `(agy ended the turn without a final message right after a denied request: ${denied.at(-1)!.title}. agy stops its turn when a permission is denied; send a follow-up to continue within the workspace.)`
         : "(agy returned no final message)");
+    const edited = new Set<string>();
+    for (const [, t] of turn.toolCalls) if (["edit", "delete", "move"].includes(t.kind) && t.status === "completed") for (const p of t.paths) edited.add(p);
+    result.files_edited_by_agy = [...edited];
     result.files_changed = turn.git?.changedSinceStart ?? [];
+    if (turn.git?.error) result.git_error = turn.git.error;
     if (turn.git?.isRepo) {
       result.diff_stat_vs_head = turn.git.diffStat;
       result.git_status = turn.git.status;

@@ -103,7 +103,7 @@ HTTPS tokens instead of deploy keys: put a fine-grained token (Contents read, pl
 
 1. In **your own terminal** (never paste it into a chat): `ssh -t your-box sudo cat /etc/capy-agy/bearer-token`.
 2. Capy → **Settings → MCP & plugins → Add MCP server** → Streamable HTTP, URL `https://agy.example.com/mcp`, header `Authorization` = `Bearer <token>`, name `agy`.
-3. A new thread lists `agy_run`, `agy_wait`, … Check with `agy_doctor`.
+3. A new thread lists the tools. Capy camelCases MCP tool names under the server key, e.g. a server saved as `agyremote` gives `tools.agyremote.agyRun`, `agyWait`, `agyRepos`, … Check with `agyDoctor`.
 
 Smoke test without Capy: `CAPY_AGY_TOKEN_FILE=<file holding the token> node deploy/smoke.mjs https://agy.example.com/mcp [tool] [json-args]`.
 
